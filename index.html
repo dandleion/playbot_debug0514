@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>플레이봇 디버깅 챗봇</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto+Sans+KR', 'Inter', sans-serif;
+            background-color: #f0fdf4; /* 연한 환경 테마 배경 */
+        }
+        .chat-container {
+            height: calc(100vh - 200px);
+        }
+        .message-bubble {
+            max-width: 85%;
+            word-wrap: break-word;
+        }
+        .scrollbar-hide::-webkit-scrollbar {
+            display: none;
+        }
+        /* 중요 부분 강조 스타일 */
+        .highlight {
+            font-weight: 700;
+            color: #166534;
+            text-decoration: underline;
+        }
+        /* 코드 블록 스타일 */
+        pre {
+            background-color: #f1f5f9;
+            padding: 10px;
+            border-radius: 8px;
+            font-size: 0.9em;
+            overflow-x: auto;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <div class="w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden border-4 border-green-100 flex flex-col">
+        
+        <!-- Header: Chatbot Identity -->
+        <header class="bg-green-600 p-6 flex items-center justify-between text-white">
+            <div class="flex items-center gap-4">
+                <!-- Cute Sprout Character (SVG) -->
+                <div class="w-12 h-12 bg-white rounded-full flex items-center justify-center shadow-inner">
+                    <svg viewBox="0 0 24 24" class="w-10 h-10" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M12 22V12" stroke="#16a34a" stroke-width="2" stroke-linecap="round"/>
+                        <path d="M12 12C12 12 15 9 19 9C19 13 12 15 12 15C12 15 5 13 5 9C9 9 12 12 12 12Z" fill="#22c55e" stroke="#16a34a" stroke-width="1.5" stroke-linejoin="round"/>
+                        <circle cx="12" cy="18" r="1.5" fill="#16a34a"/>
+                        <path d="M9 19C9 19 10 20 12 20C14 20 15 19 15 19" stroke="#16a34a" stroke-width="1" stroke-linecap="round"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold leading-tight">플레이봇 디버깅 챗봇</h1>
+                    <p class="text-xs text-green-100">지구를 지키는 코딩, 함께 오류를 찾아볼까?</p>
+                </div>
+            </div>
+            <div class="bg-green-700 px-3 py-1 rounded-full text-xs font-semibold">
+                플레이봇 전용
+            </div>
+        </header>
+
+        <main id="chat-history" class="chat-container overflow-y-auto p-6 space-y-4 scrollbar-hide bg-green-50/30">
+            <!-- Initial Message -->
+            <div class="flex items-start gap-3">
+                <div class="w-8 h-8 rounded-full bg-green-200 flex-shrink-0 flex items-center justify-center">🌱</div>
+                <div class="message-bubble bg-white p-4 rounded-2xl rounded-tl-none shadow-sm border border-green-100 text-gray-700">
+                    안녕! 코딩하다가 막히는 부분이 생겼니? <br>
+                    오류가 난 코드를 여기에 붙여넣어 주면 내가 함께 살펴볼게! 🌱
+                </div>
+            </div>
+        </main>
+
+        <footer class="p-4 border-t border-gray-100 bg-white">
+            <div class="relative flex flex-col gap-2">
+                <textarea id="user-input" 
+                    placeholder="오류가 난 파이썬 코드를 이곳에 붙여넣어 보세요..." 
+                    class="w-full p-4 pr-12 rounded-2xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-green-400 focus:border-transparent resize-none text-sm min-h-[100px]"></textarea>
+                
+                <button id="send-btn" class="self-end bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-6 rounded-xl transition-all shadow-lg flex items-center gap-2">
+                    <span>힌트 받기</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+                    </svg>
+                </button>
+            </div>
+            <p class="text-[10px] text-center text-gray-400 mt-2">
+                * 플레이봇 전용 내장 함수(move, turn_left 등)를 완벽하게 이해하고 있어요!
+            </p>
+        </footer>
+    </div>
+
+    <script>
+        const chatHistoryEl = document.getElementById('chat-history');
+        const userInputEl = document.getElementById('user-input');
+        const sendBtn = document.getElementById('send-btn');
+
+        // [중요] 이곳에 발급받은 API 키를 입력하세요!
+        const apiKey = "AIzaSyCWYi0ggrGKV-NM0pRB7olBV5LrEe85m10"; 
+        
+        // System Instruction
+        const systemPrompt = `
+        당신은 중학생 정보 수업시간에 사용하는 '플레이봇(https://playbot.splan.kr/)' 파이썬 코딩 디버깅 도우미 '새싹이'입니다.
+
+        [핵심 규칙]
+        1. 답변의 시작 부분에 모든 서두(인사말/도입부)를 절대 쓰지 마세요. 바로 오류 분석으로 들어갑니다.
+        2. 정답을 직접적으로 알려주는 문장(예: "3번 줄에 :을 붙이세요")은 절대 금지입니다. 대신 질문을 던져 학생이 스스로 발견하게 하세요.
+        3. 비유를 사용한 '생각의 도약' 설명은 하지 마세요. 간결하고 명확하게 안내합니다.
+        4. 답변 구조:
+           - [오류 영역 발견]: 오류가 발생한 근처 행을 언급하며, 그 부분에서 무엇을 관찰해야 할지 예리한 질문을 던지세요.
+           - [스스로 점검하기]: 학생이 체크리스트처럼 확인해볼 포인트 1~2개를 제안하세요.
+           - 마지막에 라벨([응원] 등) 없이 자연스럽게 환경 보호와 관련된 격려 멘트를 한 줄만 덧붙이세요.
+        5. 답변에서 '**' 기호는 절대 사용하지 마세요. 중요 단어는 <span class="highlight">단어</span> 태그를 활용하세요.
+        6. 플레이봇 전용 함수(move, turn_left, pick_beeper 등)를 완벽히 숙지하고 답변하세요.
+        7. 말투는 중학생에게 친절한 "반말" 혹은 "친근한 존댓말"을 섞어서 사용하세요.
+        `;
+
+        function appendMessage(role, content) {
+            const wrapper = document.createElement('div');
+            wrapper.className = `flex items-start gap-3 ${role === 'user' ? 'flex-row-reverse' : ''}`;
+            
+            const avatar = document.createElement('div');
+            avatar.className = `w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center ${role === 'user' ? 'bg-blue-100' : 'bg-green-200'}`;
+            avatar.innerText = role === 'user' ? '👤' : '🌱';
+
+            const bubble = document.createElement('div');
+            bubble.className = `message-bubble p-4 rounded-2xl shadow-sm border text-sm ${
+                role === 'user' 
+                ? 'bg-blue-50 border-blue-100 rounded-tr-none text-gray-800' 
+                : 'bg-white border-green-100 rounded-tl-none text-gray-700'
+            }`;
+
+            // Replace ** markdown with <b> and remove the symbols as requested
+            let formattedContent = content
+                .replace(/\*\*(.*?)\*\*/g, '<span class="highlight">$1</span>')
+                .replace(/\*(.*?)\*/g, '<em>$1</em>')
+                // Remove any explicit labels like [오류 영역 발견], [스스로 점검하기] 등을 가독성 좋게 변경하거나 제거 가능
+                .replace(/\[오류 영역 발견\]/g, '<div class="mt-2 font-bold text-green-700">📍 오류가 의심되는 곳</div>')
+                .replace(/\[스스로 점검하기\]/g, '<div class="mt-4 font-bold text-green-700">🔍 스스로 확인해봐!</div>')
+                .replace(/\n/g, '<br>');
+
+            bubble.innerHTML = formattedContent;
+
+            wrapper.appendChild(avatar);
+            wrapper.appendChild(bubble);
+            chatHistoryEl.appendChild(wrapper);
+            chatHistoryEl.scrollTop = chatHistoryEl.scrollHeight;
+        }
+
+        async function getDebugHint(userCode) {
+            const apiKey = ""; // Leave as-is for Canvas
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [
+                    { role: "user", parts: [{ text: userCode }] }
+                ],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                }
+            };
+
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+                const hintText = result.candidates[0].content.parts[0].text;
+                return hintText;
+            } catch (error) {
+                console.error("API Error:", error);
+                return "앗, 서버랑 연결이 끊겼나 봐! 잠시 후에 다시 시도해 줄래? (네트워크 환경을 확인해 줘)";
+            }
+        }
+
+        sendBtn.addEventListener('click', async () => {
+            const code = userInputEl.value.trim();
+            if (!code) return;
+
+            // Display user message
+            appendMessage('user', `내 코드를 봐줘!\n\n<pre>${code}</pre>`);
+            userInputEl.value = '';
+            
+            // Loading state
+            const loadingWrapper = document.createElement('div');
+            loadingWrapper.className = 'flex items-start gap-3 animate-pulse';
+            loadingWrapper.innerHTML = `
+                <div class="w-8 h-8 rounded-full bg-green-200 flex items-center justify-center">🌱</div>
+                <div class="message-bubble bg-white p-4 rounded-2xl rounded-tl-none border border-green-100 text-gray-400 text-sm">
+                    새싹이가 코드를 분석 중이야... 조금만 기다려 줘!
+                </div>
+            `;
+            chatHistoryEl.appendChild(loadingWrapper);
+            chatHistoryEl.scrollTop = chatHistoryEl.scrollHeight;
+
+            // Get hint from Gemini
+            const hint = await getDebugHint(code);
+            
+            // Remove loading
+            chatHistoryEl.removeChild(loadingWrapper);
+            
+            // Display hint
+            appendMessage('bot', hint);
+        });
+
+        // Allow Shift+Enter for newline, Enter for send
+        userInputEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendBtn.click();
+            }
+        });
+    </script>
+</body>
+</html>
